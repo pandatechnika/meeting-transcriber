@@ -177,6 +177,7 @@ struct RecordOnlyWrite: Sendable {
                 appFilename: recording.appPath.map { stem + Self.suffix(of: $0.lastPathComponent, after: basename) },
                 micFilename: recording.micPath.map { stem + Self.suffix(of: $0.lastPathComponent, after: basename) },
                 micMuteIntervals: recording.micMuteIntervals,
+                teamsCaptions: recording.teamsCaptions,
             )
             try commitSidecar(sidecar, at: sidecarURL)
         } catch {

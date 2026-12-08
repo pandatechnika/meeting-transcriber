@@ -20,6 +20,7 @@ struct RecordingResult {
     let recordingStartDate: Date
     /// The stretches of the mic track the user muted, in seconds of that track.
     var micMuteIntervals: [MicMuteInterval] = []
+    var teamsCaptions: TeamsCaptionMetadata? = nil
 }
 
 /// The format `buildRecording` should expect the app track to arrive in, passed

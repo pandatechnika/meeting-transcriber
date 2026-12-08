@@ -1124,13 +1124,29 @@ extension PipelineQueue {
         let (instructions, template) = await protocolInstructions(for: job)
         // The read is a suspension: the job may have been cancelled meanwhile.
         try ensureStillQueued(jobID)
+        // TEAMS_CORRELATION_V4
+        let mixURL = job.mixPath
+        let recordingsDir = protocolsDir.deletingLastPathComponent().appendingPathComponent("recordings")
+        let correlation = await Task.detached(priority: .utility) {
+            TeamsCaptionCorrelation.loadAndCorrelate(
+                transcript, mixURL: mixURL, recordingsDir: recordingsDir, stem: initialBasename
+            )
+        }.value
+        try ensureStillQueued(jobID)
+        let notesTranscript = correlation?.enrichedTranscript ?? transcript
+        let notesNames = Array(Set(speakerNames + (correlation?.matches.map(\.speaker) ?? []))).sorted()
+        if let correlation {
+            logger.info("Teams correlation: matched=\(correlation.matches.count) eligible=\(correlation.eligibleLines) captions=\(correlation.observedCaptions)")
+        } else {
+            logger.info("Teams correlation: NO_USABLE_CAPTIONS")
+        }
         let protocolMD: String
         do {
-            let diarized = transcript.range(
+            let diarized = notesTranscript.range(
                 of: #"\[\w[\w\s]*\]"#, options: .regularExpression,
             ) != nil
             protocolMD = try await generator.generate(
-                transcript: transcript,
+                transcript: notesTranscript,
                 title: title,
                 diarized: diarized,
                 meetingStartTime: meetingStartTime,
@@ -1179,9 +1195,20 @@ extension PipelineQueue {
         // Checked again after the model call, which can take many minutes.
         if notesAppearedDuringTheCall(of: job, basename: basename, protocolsDir: protocolsDir) { return .attempted }
 
+        if let correlation {
+            let reportURL = protocolsDir.appendingPathComponent("\(basename)_correlation.json")
+            do {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                try encoder.encode(correlation).write(to: reportURL, options: .atomic)
+                try FileManager.default.restrictToOwner(reportURL)
+            } catch {
+                logger.warning("Teams correlation: REPORT_WRITE_FAILED")
+            }
+        }
         saveGeneratedNotes(
-            protocolMD, transcript: outputOptions.includeFullTranscriptInProtocol ? transcript : nil,
-            basename: basename, jobID: jobID, protocolsDir: protocolsDir, speakerNames: speakerNames,
+            protocolMD, transcript: outputOptions.includeFullTranscriptInProtocol ? notesTranscript : nil,
+            basename: basename, jobID: jobID, protocolsDir: protocolsDir, speakerNames: notesNames,
             template: template,
         )
         return .attempted

@@ -20,8 +20,12 @@ extension WatchLoop {
         appName: String,
         trigger: RecordingSidecar.Trigger,
         participants: [String] = [],
+        teamsCaptions: TeamsCaptionMetadata? = nil,
     ) async throws {
-        let recording = try await recorder.stopOffMain()
+        var recording = try await recorder.stopOffMain()
+        var captions = teamsCaptions
+        captions?.recordingStartedAtUnix = recording.recordingStartDate.timeIntervalSince1970
+        recording.teamsCaptions = captions
         if recordOnly() {
             await writeRecordOnlyOffMain(
                 title: title, appName: appName, recording: recording, trigger: trigger, participants: participants,

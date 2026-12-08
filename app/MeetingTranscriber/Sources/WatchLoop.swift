@@ -496,25 +496,38 @@ class WatchLoop {
         activeRecorder = recorder
         defer { activeRecorder = nil }
 
+        let captionCapture = teamsMuteSync && UserDefaults.standard.bool(forKey: "teamsCaptureLiveCaptions")
+            ? TeamsCaptionCapture() : nil
+        let captureCaptions = captionCapture != nil
+        if teamsMuteSync {
+            TeamsAutoCaptions.begin(pid: meeting.windowPID)
+        }
+
+        defer {
+            if teamsMuteSync {
+                TeamsAutoCaptions.end()
+            }
+        }
+
         let teamsMuteTask: Task<Void, Never>? = teamsMuteSync ? Task { [weak self] in
             while !Task.isCancelled {
                 let pid = meeting.windowPID
-                let muted = await Task.detached(priority: .utility) {
-                    TeamsMuteReader.read(pid: pid)
+                let snapshot = await Task.detached(priority: .utility) {
+                    TeamsMuteReader.readSnapshot(pid: pid, captureCaptions: captureCaptions)
                 }.value
 
                 guard !Task.isCancelled,
                       let self,
-                      let activeRecorder = self.activeRecorder,
-                      self.canMuteMic else { return }
+                      let activeRecorder = self.activeRecorder else { return }
 
-                let desiredMute = muted ?? true
+                let desiredMute = snapshot.muted ?? true
 
-                if self.isMicMuted != desiredMute {
+                if self.canMuteMic && self.isMicMuted != desiredMute {
                     activeRecorder.setMicMuted(desiredMute)
                     self.isMicMuted = activeRecorder.isMicMuted
                     logger.info("Teams mute sync: muted=\(desiredMute)")
                 }
+                captionCapture?.observe(snapshot.captions)
 
                 do {
                     try await Task.sleep(for: .milliseconds(500))
@@ -554,6 +567,7 @@ class WatchLoop {
 
         teamsMuteTask?.cancel()
         if teamsMuteSync {
+            TeamsAutoCaptions.end()
             recorder.setMicMuted(true)
             isMicMuted = recorder.isMicMuted
         }
@@ -568,9 +582,10 @@ class WatchLoop {
         // On a split the next call starts only once this one is enqueued, so
         // the queue keeps the order the calls happened in.
         let appName = meeting.pattern.appName
+        let teamsCaptions = captionCapture?.finish()
         try await Task {
             try await stopAndEnqueue(
-                recorder, title: title, appName: appName, trigger: .auto, participants: participants,
+                recorder, title: title, appName: appName, trigger: .auto, participants: participants, teamsCaptions: teamsCaptions,
             )
         }.value
         return endReason

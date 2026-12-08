@@ -25,7 +25,7 @@ struct RecordingSidecar: Codable {
     /// Schema version stamped into every new sidecar. Bump when fields are
     /// added/removed/repurposed so downstream consumers can branch on it.
     /// 2 added `trigger`. 3 added `micMuteIntervals`.
-    static let currentVersion = 3
+    static let currentVersion = 4
 
     /// How the recording was started. Consumers apply different policies to
     /// the two: a very short auto capture is usually a false trigger worth
@@ -48,6 +48,7 @@ struct RecordingSidecar: Codable {
     let micDelaySeconds: TimeInterval
     /// Seconds of the mic track the user muted. Nil on sidecars before version 3.
     let micMuteIntervals: [MicMuteInterval]? // swiftlint:disable:this discouraged_optional_collection
+    let teamsCaptions: TeamsCaptionMetadata?
     private(set) var files: Files
 
     /// Raw storage so an unrecognised value decodes as `nil` instead of
@@ -71,7 +72,7 @@ struct RecordingSidecar: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case version, title, appName, startedAt, stoppedAt
-        case participants, micDelaySeconds, micMuteIntervals, files
+        case participants, micDelaySeconds, micMuteIntervals, files, teamsCaptions
         case triggerRaw = "trigger"
     }
 
@@ -87,6 +88,7 @@ struct RecordingSidecar: Codable {
         appFilename: String?,
         micFilename: String?,
         micMuteIntervals: [MicMuteInterval] = [],
+        teamsCaptions: TeamsCaptionMetadata? = nil,
     ) {
         self.version = Self.currentVersion
         self.title = title
@@ -96,6 +98,7 @@ struct RecordingSidecar: Codable {
         self.participants = participants
         self.micDelaySeconds = micDelaySeconds
         self.micMuteIntervals = micMuteIntervals
+        self.teamsCaptions = teamsCaptions
         self.triggerRaw = trigger.rawValue
         self.files = Files(mix: mixFilename, app: appFilename, mic: micFilename)
     }
@@ -169,6 +172,7 @@ struct RecordingSidecar: Codable {
             appFilename: app.lastPathComponent,
             micFilename: mic.lastPathComponent,
             micMuteIntervals: recording.micMuteIntervals,
+            teamsCaptions: recording.teamsCaptions,
         )
         do {
             try sidecar.write(to: url)

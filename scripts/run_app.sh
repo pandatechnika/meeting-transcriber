@@ -29,7 +29,7 @@ TRANSCRIBER_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 SPM_DIR="$TRANSCRIBER_ROOT/app/MeetingTranscriber"
 BUILD_BINARY="$SPM_DIR/.build/release/MeetingTranscriber"
-APP_BUNDLE="$SPM_DIR/.build/MeetingTranscriber-Dev.app"
+APP_BUNDLE="${MT_APP_BUNDLE:-$SPM_DIR/.build/MeetingTranscriber-Dev.app}"
 APP_MACOS="$APP_BUNDLE/Contents/MacOS"
 APP_BINARY="$APP_MACOS/MeetingTranscriber"
 INFO_PLIST="$SPM_DIR/Sources/Info.plist"
