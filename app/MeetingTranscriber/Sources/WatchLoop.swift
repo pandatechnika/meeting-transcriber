@@ -482,7 +482,10 @@ class WatchLoop {
         // A quit or a stop that came while the recorder was being built: a
         // recording started now would end at once, empty, as an error.
         try Task.checkCancellation()
-        if continuesMutedCall(meeting) { recorder.muteMicFromStart() }
+        let teamsMuteSync = meeting.pattern.appName == "Microsoft Teams"
+        if teamsMuteSync || continuesMutedCall(meeting) {
+            recorder.muteMicFromStart()
+        }
         try recorder.start(
             source: source,
             micDeviceUID: micDeviceUID,
@@ -492,6 +495,36 @@ class WatchLoop {
         mutedCallToContinue = nil
         activeRecorder = recorder
         defer { activeRecorder = nil }
+
+        let teamsMuteTask: Task<Void, Never>? = teamsMuteSync ? Task { [weak self] in
+            while !Task.isCancelled {
+                let pid = meeting.windowPID
+                let muted = await Task.detached(priority: .utility) {
+                    TeamsMuteReader.read(pid: pid)
+                }.value
+
+                guard !Task.isCancelled,
+                      let self,
+                      let activeRecorder = self.activeRecorder,
+                      self.canMuteMic else { return }
+
+                let desiredMute = muted ?? true
+
+                if self.isMicMuted != desiredMute {
+                    activeRecorder.setMicMuted(desiredMute)
+                    self.isMicMuted = activeRecorder.isMicMuted
+                    logger.info("Teams mute sync: muted=\(desiredMute)")
+                }
+
+                do {
+                    try await Task.sleep(for: .milliseconds(500))
+                } catch {
+                    return
+                }
+            }
+        } : nil
+
+        defer { teamsMuteTask?.cancel() }
 
         // Read participants (Teams)
         var participants: [String] = []
@@ -517,6 +550,12 @@ class WatchLoop {
             endReason = try await waitForMeetingEnd(meeting)
         } catch is CancellationError {
             logger.info("Watch cancelled mid-recording — finalizing in-flight recording")
+        }
+
+        teamsMuteTask?.cancel()
+        if teamsMuteSync {
+            recorder.setMicMuted(true)
+            isMicMuted = recorder.isMicMuted
         }
 
         // Read before the stop, which clears the mute, and handed on before
