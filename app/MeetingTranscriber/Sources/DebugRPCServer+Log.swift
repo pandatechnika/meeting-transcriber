@@ -74,6 +74,11 @@
         private var held: [RPCLogEntry] = []
         private var accepted = 0
 
+        init(since: Date, limit: Int) {
+            self.since = since
+            self.limit = limit
+        }
+
         mutating func add(_ entry: RPCLogEntry) {
             guard entry.date >= since, Self.isAppLogSubsystem(entry.subsystem) else { return }
             accepted += 1
